@@ -121,7 +121,7 @@ test('forgot password: request form wired to reset_request (phase A)', () => {
   const html = read('index.html');
   assert.match(html, /let RESET_ENABLED=true;/, 'enabled now that the admin side exists');
   assert.match(html, /!R&&RESET_ENABLED\?`<a href="#" id="aForgot"/, 'link only on the login tab and only when enabled');
-  assert.match(html, /rpc\('reset_request',\{p_phone:\$\('#fPhone'\)\.value,p_new:pw\}\)/);
+  assert.match(html, /rpc\('reset_request',\{p_phone:ph,p_new:pw\|\|null,p_secret:sec\}\)/, 'v2.11: admins send only a phone + device secret');
   assert.match(html, /if\(pw!==\$\('#fPass2'\)\.value\)/, 'confirmation required');
   assert.match(html, /E_NO_ACCOUNT:'يرجى إدخال رقم الحساب بشكل صحيح'/);
   const sql = read('7a_reset_request.sql');
@@ -245,4 +245,36 @@ test('new customer is never added twice; caches are invalidated on every change'
   assert.match(html, /function bustCaches\(\)\{_clK=null;_clI=null;_clC=null;RC=null\}/);
   const n = [...html.matchAll(/bustCaches\(\)/g)].length - 1;
   assert.ok(n >= 9, 'invalidated after invoice save/cancel, customer save/delete and every data snapshot (found ' + n + ')');
+});
+
+// v2.11.0: الفواتير الملغاة وحدها + استعادة كلمة سر المشرف + صلاحيات الصفحات
+test('cancelled filter shows only cancelled invoices', () => {
+  const html = read('index.html');
+  assert.match(html, /const base=showCanc\?allInvoices\.filter\(i=>i\.cancelled\):invoices/);
+});
+
+test('admin password recovery: device secret, send step, forced change', () => {
+  const html = read('index.html');
+  assert.match(html, /rpc\('reset_fetch',\{p_phone:r\.phone,p_secret:r\.secret\}\)/, 'requester device polls with its own secret');
+  assert.match(html, /rpc\('admin_reset_send',/, 'the other admin sends the hidden temporary password');
+  assert.match(html, /must_change/, 'forced password change after a temporary password');
+  assert.doesNotMatch(html, /temp_pass/, 'the client never reads the stored temporary password column');
+});
+
+test('admin page permissions: tabs filtered and appointment calls', () => {
+  const html = read('index.html');
+  assert.match(html, /const admOk=k=>/);
+  assert.match(html, /\]\.filter\(\(\[k\]\)=>admOk\(k\)\);/, 'tabs are filtered by admin_pages');
+  assert.match(html, /rpc\('admin_set_admin',\{p_token:tok\(\),p_id:me\.id,p_pages:pages\}\)/);
+  assert.match(html, /rpc\('admin_revoke_admin',/);
+});
+
+test('9_admin_pages_recovery.sql: guarded helpers, secrets never returned, rollback present', () => {
+  const sql = read('9_admin_pages_recovery.sql');
+  assert.match(sql, /revoke execute on function public\._admin_p\(text, text\) from public, anon, authenticated;/);
+  assert.match(sql, /create trigger guard_accounts before update on public\.accounts/);
+  assert.match(sql, /\(ب\) التراجع/, 'rollback section exists');
+  const fn = sql.slice(sql.indexOf('function public.admin_reset_approve'), sql.indexOf('function public.admin_reset_send'));
+  assert.doesNotMatch(fn, /return jsonb_build_object\([^;]*temp_pass|return jsonb_build_object\([^;]*\btp\b/, 'approve never returns the temporary password');
+  assert.match(sql, /where a\.phone = ph and q\.kind = 'admin' and q\.dev_hash = h/, 'fetch is bound to the requesting device secret');
 });
