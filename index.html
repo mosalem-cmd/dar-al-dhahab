@@ -1812,7 +1812,7 @@ function openForgot(){needSetup=true;
   $('#fBack').onclick=e=>{e.preventDefault();openWelcome('login')};
   $('#fgF').onsubmit=async e=>{e.preventDefault();const m=$('#fMsg'),b=$('#fGo'),pw=$('#fPass').value;
     const pw2=$('#fPass2').value;
-     if(pw||pw2){if(pw!==pw2){m.innerHTML=`<div class="note">${t('passMismatch')}</div>`;return}
+     if(pw||pw2){if(pw!==$('#fPass2').value){m.innerHTML=`<div class="note">${t('passMismatch')}</div>`;return}
        if(pw.length<6){m.innerHTML=`<div class="note">${t('E_WEAK_PASS')}</div>`;return}}
      b.disabled=true;m.innerHTML=`<div class="m">${t('loadingS')}</div>`;
      const sec=newSecret(),ph=$('#fPhone').value;
